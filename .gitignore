@@ -15,7 +15,7 @@ compile_commands.json
 CTestTestfile.cmake
 _deps
 CMakeUserPresets.json
-some_tips.txt
 /.zed/
 /.cache/clangd/index/
+/.cache/
 .clangd

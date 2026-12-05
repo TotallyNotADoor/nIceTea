@@ -38,6 +38,7 @@ int main() {
 	}
 #endif
 
+	Level.Visuals.reset();
 	CloseWindow();
 	return 0;
 }

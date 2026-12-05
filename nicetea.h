@@ -2,36 +2,88 @@
 #include <raylib.h>
 #include <raymath.h>
 #include <vector>
+#include <memory>
 #include <string>
 #include <cmath>
 #include <climits>
+#include <iostream>
+#include <fstream>
+#include <algorithm>
+#include <filesystem>
+#include <unordered_map>
+#include <nlohmann/json.hpp>
+
+using json = nlohmann::json;
 using namespace std;
 
-constexpr unsigned int UINT_NAN = UINT_MAX;
+/******** Utils ********/
+inline unordered_map<string, unsigned int> Keybinds = {
+	{"UP", KEY_W},
+	{"DOWN", KEY_S},
+	{"LEFT", KEY_LEFT},
+	{"RIGHT", KEY_RIGHT}
+};
 
-inline vector<unsigned int> Keybinds;
+const unordered_map<string, string> Paths = {
+	{"levels", "res/levels/"},
+	{"graphics", "res/graphics/"}
+};
 
+/******** Structs ********/
 struct LevelHitbox {
 	Rectangle Hitbox;
 	bool Active;
 };
-struct Trigger {
+
+struct Trigger : LevelHitbox {
 	unsigned int ID;
-    Rectangle Hitbox;
-    bool Active;
+	Rectangle Hitbox;
+	bool Active;
 };
 
-inline vector<Trigger> LevelTriggers;
-inline vector<LevelHitbox> LevelGeometry;
+struct LevelProperties {
+	Rectangle Size;
+	unsigned int XChunks;
+	unsigned int YChunks;
+};
 
-bool LoadLevel(const string& path);
-bool SaveLevel(const string& path);
+struct LevelSprite;
 
+struct LevelData {
+	LevelProperties Properties;
+	vector<Trigger> Triggers;
+	vector<LevelHitbox> Geometry;
+	unique_ptr<vector<LevelSprite>> Visuals;
+	vector<vector<unsigned int>> GeometryCache;
+	vector<vector<unsigned int>> TriggersCache;
+	vector<vector<unsigned int>> VisualsCache;
+};
+
+inline LevelData Level;
+
+/******* JSON ********/
+void from_json(const json& jsn, Rectangle& rect);
+void from_json(const json& jsn, LevelHitbox& level_hitbox);
+void from_json(const json& jsn, Trigger& trigger);
+void from_json(const json& jsn, LevelProperties& level_properties);
+
+/******* Level ********/
+void LoadLevel(const string &path, LevelProperties &properties, vector<LevelHitbox> &geometry, vector<Trigger> &triggers);
+vector<vector<unsigned int>> LoadCache(const string &path);
+
+/******** Cache ********/
+bool IsRectVisibleOnScreen(Rectangle rect, Camera2D camera);
+
+vector<vector<unsigned int>> GenerateLevelCache(unsigned short type);
+vector<unsigned int> GetChunksFromWorldCoordinates(float collider_x, float collider_y);
+
+/******** Math ********/
 template<typename Type>
 short Sign(Type val) noexcept {
-    return (Type(0) < val) - (val < Type(0));
+	return (Type(0) < val) - (val < Type(0));
 }
 
+/******* Classes ********/
 class GameObject {
 	public:
 		Vector2 Position;
@@ -42,11 +94,11 @@ class GameObject {
 class Sprite : public virtual GameObject {
 	protected:
 		Texture2D Texture;
+		bool TextureWasAllocatedHere;
 	public:
-		Image Asset;
 		Vector2 TextureDimetions;
 
-		Sprite();
+		explicit Sprite();
 		explicit Sprite(const string& path);
 		explicit Sprite(Image image);
 		explicit Sprite(Texture2D texture);
@@ -57,20 +109,12 @@ class Sprite : public virtual GameObject {
 		Sprite(const Sprite&) = delete;
 		Sprite& operator=(const Sprite&) = delete;
 
-		void MakeTexture();
 		void SetTexture(Texture2D texture);
 		virtual void Draw() const;
 
 		virtual ~Sprite();
+		unsigned int Frame;
 };
-
-struct LevelSprite {
-	Sprite Visual;
-	bool Active;
-
-	explicit LevelSprite(Texture2D texture) : Visual(texture), Active(true){};
-};
-inline vector<LevelSprite> LevelVisuals;
 
 class AtlasSprite : public Sprite {
 	protected:
@@ -88,6 +132,14 @@ class AtlasSprite : public Sprite {
 		void ChangeFrame(unsigned int change);
 
 		virtual void Draw() const override;
+};
+
+struct LevelSprite {
+	AtlasSprite Visual;
+	bool Active;
+
+	explicit LevelSprite(Texture2D texture, unsigned int available_frames)
+			: Visual(texture, available_frames), Active(true) {};
 };
 
 class AnimatedSprite : public AtlasSprite {
@@ -134,11 +186,9 @@ class PhysicsObject : public virtual GameObject {
 		Rectangle Hitbox;
 		Vector2 Velocity;
 		Vector2 MaxVelocity;
-		Vector2 Gravity;
 		float Friction;
-		float GravityStrength;
-		vector<unsigned int>CurrentTriggerCollisions;
-		unsigned int CurrentCollisionID;
+		vector<unsigned int> CurrentTriggerCollisions;
+		vector<unsigned int> CurrentCollisionIDs;
 		bool TouchingWall;
 		bool Grounded;
 		PhysicsObject();
@@ -150,15 +200,14 @@ class PhysicsObject : public virtual GameObject {
 
 		void CheckTriggerCollisions();
 		bool IsCollidingWithLevel();
+		bool IsCollidingWithLevelChunks();
 		void MoveAndCollide();
 };
 
+/******** Remove in "finished" framework since this is just for jame gam */
 class PhysicsEntity : public PhysicsObject, public AnimatedSpriteEx {
 	public:
 		PhysicsEntity(float gravity_strength, float friction, Vector2 max_velocity, const string& path, unsigned int number_of_animations);
 		PhysicsEntity(float gravity_strength, float friction, Vector2 max_velocity, Image image, unsigned int number_of_animations);
 		PhysicsEntity(float gravity_strength, float friction, Vector2 max_velocity, Texture2D texture, unsigned int number_of_animations);
 };
-
-bool IsRectVisibleOnScreen(Rectangle rect, Camera2D camera);
-bool IsSpriteVisibleOnScreen(const Sprite& sprite, Camera2D camera);
