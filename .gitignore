@@ -16,6 +16,7 @@ CTestTestfile.cmake
 _deps
 CMakeUserPresets.json
 /.zed/
+/.vscode/
 /.cache/clangd/index/
 /.cache/
 .clangd

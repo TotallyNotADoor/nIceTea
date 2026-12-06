@@ -23,6 +23,8 @@ void from_json(const json &jsn, Trigger &trigger) {
 }
 void from_json(const json &jsn, LevelProperties &level_properties) {
 	jsn.at("size").get_to(level_properties.Size);
+	jsn.at("x_chunks").get_to(level_properties.XChunks);
+	jsn.at("y_chunks").get_to(level_properties.YChunks);
 }
 
 /******** Cache ********/
@@ -84,13 +86,13 @@ LevelData LoadLevelData(const string &filename) {
 	LevelData loaded_lvl;
 
 	//From first file
-	if (!fs::exists(Paths.at("levels") + filename + ".json")) {
-		cerr << "ERROR: File " << filename << ".json" << " does not exist" << '\n';
+	if (!fs::exists(Paths.at("levels") + filename + "_geometry" + Formats.at("level"))) {
+		cerr << "ERROR: File " << filename << "_geometry" + Formats.at("level") << " does not exist" << '\n';
 	}
 	else {
-		ifstream lvl_file(Paths.at("levels") + filename + ".json");
+		ifstream lvl_file(Paths.at("levels") + filename + "_geometry" + Formats.at("level"));
 		if(!lvl_file.is_open()) {
-			cerr << "ERROR: File exists, but could not open " << filename << ".json" << '\n';
+			cerr << "ERROR: File exists, but could not open " << filename << "_geometry" << Formats.at("level") << '\n';
 		}
 		else {
 			try {
@@ -112,20 +114,20 @@ LevelData LoadLevelData(const string &filename) {
 	}
 
 	//Cache file
-	if (!fs::exists(Paths.at("levels") + filename + "_cache.json")) {
-		cerr << "ERROR: File " << filename << "_cache.json" << " does not exist" << '\n';
+	if (!fs::exists(Paths.at("levels") + filename + "_cache" + Formats.at("level"))) {
+		cerr << "ERROR: File " << filename << "_cache" << Formats.at("level") << " does not exist" << '\n';
 
 		/*vector<vector<unsigned int>> new_cache = GenerateLevelCache(0);
 		json json_cache = new_cache;
-		ofstream cache_file(Paths.at("levels") + filename + "_cache.json");
+		ofstream cache_file(Paths.at("levels") + filename + "_cache" + Formats.at("level"));
 		cache_file << json_cache.dump();*/ //Fixpls
 
-		cerr << "Cache not generated to " << filename << "_cache.json" << '\n';
+		cerr << "Cache not generated to " << filename << "_cache" + Formats.at("level") << '\n';
 	}
 
-	ifstream cache_file(Paths.at("levels") + filename + "_cache.json");
+	ifstream cache_file(Paths.at("levels") + filename + "_cache" + Formats.at("level"));
 	if(!cache_file.is_open()) {
-		cerr << "ERROR: Could not open " << filename << "_cache.json" << '\n';
+		cerr << "ERROR: Could not open " << filename << "_cache" << Formats.at("level") << '\n';
 	}
 	else {
 		try {
@@ -140,61 +142,88 @@ LevelData LoadLevelData(const string &filename) {
 	return loaded_lvl;
 }
 
-/******** GameObject ********/
-GameObject::GameObject() {
-	Position = {0.0f, 0.0f};
-}
-
 /******** Sprite ********/
 Sprite::Sprite() {
 	Texture = { 0, 0, 0, 0, 0 };
 	TextureDimetions = {0.0f, 0.0f};
 	TextureWasAllocatedHere = false;
+	Rotation = 0.0f;
+	Scale = {1.0f, 1.0f};
 }
 Sprite::Sprite(const string& path) {
 	Texture = LoadTexture(path.c_str());
 	TextureDimetions = {static_cast<float>(Texture.width), static_cast<float>(Texture.height)};
 	TextureWasAllocatedHere = true;
+	Rotation = 0.0f;
+	Scale = {1.0f, 1.0f};
 }
 Sprite::Sprite(Image image) {
 	Texture = (image.data != nullptr) ? LoadTextureFromImage(image) : Texture2D{ 0, 0, 0, 0, 0 };
 	TextureDimetions = {static_cast<float>(Texture.width), static_cast<float>(Texture.height)};
 	TextureWasAllocatedHere = true;
+	Rotation = 0.0f;
+	Scale = {1.0f, 1.0f};
 }
 Sprite::Sprite(Texture2D texture) {
 	Texture = texture;
 	TextureDimetions = {static_cast<float>(Texture.width), static_cast<float>(Texture.height)};
 	TextureWasAllocatedHere = false;
+	Rotation = 0.0f;
+	Scale = {1.0f, 1.0f};
 }
 Sprite::Sprite(Sprite&& other) noexcept
-	: Texture(other.Texture), TextureDimetions(other.TextureDimetions), TextureWasAllocatedHere(other.TextureWasAllocatedHere) {
+	: Texture(other.Texture), TextureDimetions(other.TextureDimetions), TextureWasAllocatedHere(other.TextureWasAllocatedHere), Rotation(other.Rotation), Scale(other.Scale) {
 	other.Texture = {0, 0, 0, 0, 0};
 	other.TextureDimetions = {0.0f, 0.0f};
+	other.Rotation = 0.0f;
+	other.Scale = {1.0f, 1.0f};
 }
 Sprite& Sprite::operator=(Sprite&& other) noexcept {
 	if (this != &other) {
-		if (Texture.id > 0 && TextureWasAllocatedHere) UnloadTexture(Texture);
+		if (IsTextureValid(Texture) && TextureWasAllocatedHere) UnloadTexture(Texture);
 		Texture = other.Texture;
 		TextureWasAllocatedHere = other.TextureWasAllocatedHere;
 		TextureDimetions = other.TextureDimetions;
+		Rotation = other.Rotation;
+		Scale = other.Scale;
 		other.Texture = {0, 0, 0, 0, 0};
 		other.TextureDimetions = {0.0f, 0.0f};
 		other.TextureWasAllocatedHere = false;
+		other.Rotation = 0.0f;
+		other.Scale = {1.0f, 1.0f};
 	}
 	return *this;
 }
+void Sprite::DrawCentered(Rectangle source) const {
+	float dest_width = fabs(source.width) * Scale.x;
+	float dest_height = fabs(source.height) * Scale.y;
+
+	DrawTexturePro(
+		Texture,
+		Rectangle{source.x, source.y, Flip.first ? -fabs(source.width) : fabs(source.width), Flip.second ? -fabs(source.height) : fabs(source.height)},
+		Rectangle{Position.x, Position.y, dest_width, dest_height},
+		Vector2{dest_width / 2.0f, dest_height / 2.0f},
+		Rotation,
+		Tint
+	);
+}
+
+void Sprite::DrawCentered() const {
+	DrawCentered(Rectangle{0.0f, 0.0f, (float)Texture.width, (float)Texture.height});
+}
 void Sprite::SetTexture(Texture2D texture) {
 	if (Texture.id == texture.id) return;
-	if (Texture.id > 0) UnloadTexture(Texture);
+	if (IsTextureValid(Texture)) UnloadTexture(Texture);
 	Texture = texture;
 	TextureWasAllocatedHere = false;
 	TextureDimetions = {static_cast<float>(Texture.width), static_cast<float>(Texture.height)};
 }
 void Sprite::Draw() const {
-	if(Texture.id > 0) DrawTexture(Texture, lround(Position.x), lround(Position.y), WHITE);
+	if (!IsTextureValid(Texture)) return;
+	DrawCentered();
 }
 Sprite::~Sprite() {
-	if(Texture.id > 0 && TextureWasAllocatedHere) UnloadTexture(Texture);
+	if(IsTextureValid(Texture) && TextureWasAllocatedHere) UnloadTexture(Texture);
 }
 
 /******** AtlasSprite ********/
@@ -216,7 +245,8 @@ void AtlasSprite::ChangeFrame(unsigned int change) {
 	Frame = Frame%Frames;
 }
 void AtlasSprite::Draw() const {
-	if(Texture.id > 0 && Frame != UINT_NAN) DrawTextureRec(Texture, AtlasPos[Frame], Position, WHITE);
+	if (!IsTextureValid(Texture) || Frame == UINT_NAN || Frame >= AtlasPos.size()) return;
+	DrawCentered(AtlasPos[Frame]);
 }
 
 /******** AnimatedSprite ********/
@@ -232,13 +262,12 @@ void AnimatedSprite::ChangeTimer(unsigned int change) {
 	Timer = Timer%FramesPerFrame;
 }
 void AnimatedSprite::UpdateAnimation() {
-	if(Frame != UINT_NAN && Frames != UINT_NAN && FramesPerFrame != UINT_NAN) {
-		Timer++;
-		if(Timer >= FramesPerFrame) {
-			Frame++;
-			if(Frame >= Frames) Frame = 0;
-			Timer = 0;
-		}
+	if(Frame == UINT_NAN || Frames == UINT_NAN || FramesPerFrame == UINT_NAN) return;
+	Timer++;
+	if(Timer >= FramesPerFrame) {
+		Frame++;
+		if(Frame >= Frames) Frame = 0;
+		Timer = 0;
 	}
 }
 
@@ -268,7 +297,11 @@ void AnimatedSpriteEx::ChangeAnimation(unsigned int change) {
 	SetAnimation(animation);
 }
 void AnimatedSpriteEx::Draw() const {
-	if(Texture.id > 0 && Frame != UINT_NAN && !AtlasPos.empty()) DrawTextureRec(Texture, AtlasPos[Frame + AnimationSpan[CurrentAnimation].StartPos], Position, WHITE);
+	if (!IsTextureValid(Texture) || Frame == UINT_NAN || AnimationSpan.empty() || CurrentAnimation >= AnimationSpan.size()) return;
+	unsigned int atlasIndex = Frame + AnimationSpan[CurrentAnimation].StartPos;
+	if (atlasIndex >= AtlasPos.size()) return;
+
+	DrawCentered(AtlasPos[atlasIndex]);
 }
 
 /******** PhysicsObject ********/

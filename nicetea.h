@@ -1,6 +1,7 @@
 #pragma once
 #include <raylib.h>
 #include <raymath.h>
+#include <utility>
 #include <vector>
 #include <memory>
 #include <string>
@@ -29,7 +30,18 @@ const unordered_map<string, string> Paths = {
 	{"graphics", "res/graphics/"}
 };
 
+const unordered_map<string, string> Formats = {
+	{"levels", ".json"},
+	{"sprites", ".png"}
+};
+
 /******** Structs ********/
+struct LevelProperties {
+	Rectangle Size;
+	unsigned int XChunks;
+	unsigned int YChunks;
+};
+
 struct LevelHitbox {
 	Rectangle Hitbox;
 	bool Active;
@@ -41,12 +53,8 @@ struct Trigger : LevelHitbox {
 	bool Active;
 };
 
-struct LevelProperties {
-	Rectangle Size;
-	unsigned int XChunks;
-	unsigned int YChunks;
-};
-
+//Forward declarations so all structs can be here
+class GameObject;
 struct LevelSprite;
 
 struct LevelData {
@@ -57,9 +65,8 @@ struct LevelData {
 	vector<vector<unsigned int>> GeometryCache;
 	vector<vector<unsigned int>> TriggersCache;
 	vector<vector<unsigned int>> VisualsCache;
+	vector<unique_ptr<GameObject>> Objects;
 };
-
-inline LevelData Level;
 
 /******* JSON ********/
 void from_json(const json& jsn, Rectangle& rect);
@@ -70,6 +77,8 @@ void from_json(const json& jsn, LevelProperties& level_properties);
 /******* Level ********/
 void LoadLevel(const string &path, LevelProperties &properties, vector<LevelHitbox> &geometry, vector<Trigger> &triggers);
 vector<vector<unsigned int>> LoadCache(const string &path);
+
+inline LevelData Level;
 
 /******** Cache ********/
 bool IsRectVisibleOnScreen(Rectangle rect, Camera2D camera);
@@ -86,17 +95,25 @@ short Sign(Type val) noexcept {
 /******* Classes ********/
 class GameObject {
 	public:
-		Vector2 Position;
+		Vector2 Position {0.0f, 0.0f};
 
-		GameObject();
+		GameObject() = default;
+		virtual ~GameObject() = default;
 };
 
 class Sprite : public virtual GameObject {
 	protected:
 		Texture2D Texture;
 		bool TextureWasAllocatedHere;
+
+		void DrawCentered(Rectangle source) const;
+		void DrawCentered() const;
 	public:
 		Vector2 TextureDimetions;
+		Vector2 Scale;
+		Color Tint;
+		pair<bool, bool> Flip;
+		float Rotation;
 
 		explicit Sprite();
 		explicit Sprite(const string& path);
@@ -113,7 +130,6 @@ class Sprite : public virtual GameObject {
 		virtual void Draw() const;
 
 		virtual ~Sprite();
-		unsigned int Frame;
 };
 
 class AtlasSprite : public Sprite {
