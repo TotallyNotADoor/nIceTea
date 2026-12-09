@@ -15,27 +15,27 @@ add_subdirectory(raylib)
 add_executable(
 ${PROJECT_NAME}
 main.cpp
-nicetea.h   nicetea.cpp
+nicetea.h	nicetea.cpp
 )
 
 target_include_directories(${PROJECT_NAME} PRIVATE
-    "${CMAKE_SOURCE_DIR}/nlohmann_json/include"
+	 "${CMAKE_SOURCE_DIR}/nlohmann_json/include"
 )
 
 target_link_libraries(${PROJECT_NAME} PRIVATE
-    raylib
+	 raylib
 )
 
 if(PLATFORM STREQUAL "Web")
-    set_target_properties(${PROJECT_NAME} PROPERTIES SUFFIX ".html")
+	 set_target_properties(${PROJECT_NAME} PROPERTIES SUFFIX ".html")
 
-    target_link_options(${PROJECT_NAME} PRIVATE
-        "-sUSE_GLFW=3"
-        "-sASYNCIFY"
-        "--shell-file" "${CMAKE_SOURCE_DIR}/raylib/src/minshell.html"
-    )
+	 target_link_options(${PROJECT_NAME} PRIVATE
+		  "-sUSE_GLFW=3"
+		  "-sASYNCIFY"
+		  "--shell-file" "${CMAKE_SOURCE_DIR}/raylib/src/minshell.html"
+	 )
 elseif(PLATFORM STREQUAL "Desktop")
-    if(WIN32)
-        target_link_libraries(${PROJECT_NAME} PRIVATE winmm opengl32)
-    endif()
+	 if(WIN32)
+		  target_link_libraries(${PROJECT_NAME} PRIVATE winmm opengl32)
+	 endif()
 endif()
